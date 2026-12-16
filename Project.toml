@@ -33,7 +33,7 @@ SwirlLMCloudBenchThermodynamicsExt = ["Thermodynamics"]
 [compat]
 Artifacts = "1"
 CSV = "1"
-ClimaAtmos = "0.42"
+ClimaAtmos = "0.43"
 Distributed = "1"
 Downloads = "1.6"
 InlineStrings = "1"
