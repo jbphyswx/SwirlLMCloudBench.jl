@@ -5,9 +5,8 @@ using ..Catalog: Catalog
     _zopen_consolidated_or_plain(path; verbose=nothing)
 
 Open a Zarr store, preferring consolidated metadata (one metadata fetch) and falling back to a plain open when
-consolidated metadata is absent. Unlike a bare `try/catch`, the first error is logged (opt-in) and, if **both**
-attempts fail, the thrown error surfaces *both* causes — so a real network/permission/404 failure is not masked
-by the fallback path.
+consolidated metadata is absent. The first error is logged when logging is on; if both attempts fail, the thrown error
+carries both causes.
 """
 function _zopen_consolidated_or_plain(path::AbstractString; verbose::Union{Nothing,Bool} = nothing)
     try

@@ -19,7 +19,7 @@ See the [README](https://github.com/jbphyswx/SwirlLMCloudBench.jl) for a task-or
 ## Thermodynamics
 
 At package scope, [`SWIRL_LM_CONSTANTS`](@ref SwirlLMCloudBench.SWIRL_LM_CONSTANTS) and
-[`SWIRL_LM_WATER`](@ref SwirlLMCloudBench.SWIRL_LM_WATER) carry the constants and the
+[`SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS`](@ref SwirlLMCloudBench.SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS) carry the constants and the
 water-thermodynamics parameters the CloudBench LES ran with, and
 [`DefaultThermodynamicsBackend`](@ref SwirlLMCloudBench.DefaultThermodynamicsBackend)
 implements Swirl-LM's `water.py` on them — saturation vapor
@@ -31,5 +31,4 @@ serves as a backend for the same functions.
 
 Routine downloads use a mutable, depot-local [Scratch.jl](https://github.com/JuliaPackaging/Scratch.jl) cache
 (or `SWIRL_LM_CLOUDBENCH_RAW_ROOT`) laid out as the public bucket `[root]/[site_id]/[month]/[experiment]/`. The
-full ~2 TB `data.zarr` store is **streamed** lazily over HTTPS rather than mirrored; `Pkg.Artifacts` is not used for
-it (artifacts are immutable, fetched-whole blobs — a poor fit for a multi-terabyte store accessed in arbitrary subsets).
+`data.zarr` stores (204 TB over all cases) are **streamed** lazily over HTTPS.

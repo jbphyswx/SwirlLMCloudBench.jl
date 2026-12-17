@@ -22,7 +22,7 @@ See `README.md`.
 
 # Physics at package scope
 
-[`SWIRL_LM_CONSTANTS`](@ref) and [`SWIRL_LM_WATER`](@ref) are the constants and water-thermodynamics parameters
+[`SWIRL_LM_CONSTANTS`](@ref) and [`SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS`](@ref) are the constants and water-thermodynamics parameters
 the CloudBench LES ran with; [`CLOUDBENCH_LES_GRID`](@ref) and the other `CLOUDBENCH_*` entries are its run
 configuration. [`DefaultThermodynamicsBackend`](@ref) implements Swirl-LM's water thermodynamics on them, and
 [`split_q_c`](@ref) partitions `data.zarr`'s `q_c` with it.

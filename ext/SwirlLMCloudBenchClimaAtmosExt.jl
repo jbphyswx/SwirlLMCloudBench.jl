@@ -6,7 +6,7 @@ from a CloudBench **`sounding.csv`**, reusing ClimaAtmos's own GCM-driven (Shen 
 **same forcing methodology** the Swirl-LM CloudBench LES were run with (large-scale horizontal advection + subsidence +
 height-dependent relaxation/nudging toward the reference profiles). This makes ClimaAtmos columns comparable to CloudBench.
 
-[`SwirlLMCloudBench.ClimaAtmosSwirlLMCloudBenchForcing`](@ref) builds a `CloudBenchForcing` from the sounding, and
+[`SwirlLMCloudBench.ClimaAtmosSwirlLMCloudBenchForcing`](@ref) builds a `ClimaAtmosSwirlLMCloudBenchForcing` from the sounding, and
 [`SwirlLMCloudBench.ClimaAtmosSwirlLMCloudBenchSetup`](@ref) a `ClimaAtmosSwirlLMCloudBenchSetup` (initial conditions **and** forcing from that same
 sounding) to pass straight to `ClimaAtmos.AtmosSimulation{FT}(; setup = …, grid, params, …)`.
 [`SwirlLMCloudBench.write_ClimaAtmosSwirlLMCloudBenchForcing_netcdf!`](@ref) and
@@ -44,9 +44,7 @@ ClimaParams overrides putting a column on CloudBench's configuration, in the par
 
 `experiment` selects that scenario's CO₂; the rest is common to the ensemble.
 
-Every value the reference fixes is stated, including those that presently equal a ClimaParams default, so a change to
-those defaults cannot move a column off the reference silently. The thermodynamic entries are Swirl-LM's `Water`
-defaults ([`SwirlLMCloudBench.SWIRL_LM_WATER`](@ref));
+The thermodynamic entries are the run's `water` parameters ([`SwirlLMCloudBench.SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS`](@ref)).
 
 What CloudBench fixes and this cannot: its cloud optics — an effective radius diagnosed as a one-third power law in
 liquid water content, with asymmetry factor 0.8, where ClimaAtmos assumes a constant radius and has no asymmetry
@@ -54,7 +52,7 @@ entry, so nothing here overrides it.
 """
 function SwirlLMCloudBench.ClimaAtmos_SwirlLMCloudBench_toml_overrides(experiment = :amip)
     c = SwirlLMCloudBench.SWIRL_LM_CONSTANTS
-    w = SwirlLMCloudBench.SWIRL_LM_WATER
+    w = SwirlLMCloudBench.SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS
     r = SwirlLMCloudBench.CLOUDBENCH_RELAXATION
     return Dict{String, Dict{String,Union{Float64,String}}}(
         # what distinguishes the five scenarios, with SST
@@ -66,7 +64,6 @@ function SwirlLMCloudBench.ClimaAtmos_SwirlLMCloudBench_toml_overrides(experimen
         "gcmdriven_relaxation_maximum_height" => _toml_float(r.z_r),
         "universal_gas_constant" => _toml_float(c.R_UNIVERSAL),
         "gas_constant_dry_air" => _toml_float(c.R_D),
-        # the water thermodynamics uses cv_d + R_D, which is not SWIRL_LM_CONSTANTS.CP
         "isobaric_specific_heat_dry_air" => _toml_float(w.cp_d),
         "adiabatic_exponent_dry_air" => _toml_float(c.R_D / w.cp_d),
         "molar_mass_dry_air" => _toml_float(c.DRY_AIR_MOL_MASS),
@@ -117,22 +114,15 @@ SwirlLMCloudBench.ClimaAtmos_SwirlLMCloudBench_params(inst::S.CloudBenchInstance
 SwirlLMCloudBench.ClimaAtmos_SwirlLMCloudBench_params(sim::S.CloudBenchSimulation, ::Type{FT} = Float64; kwargs...) where {FT<:AbstractFloat} =
     SwirlLMCloudBench.ClimaAtmos_SwirlLMCloudBench_params(S.cloudbench_instance(sim), FT; kwargs...)
 
-# ===========================================================================
-# CloudBenchForcing — in-memory GCM-driven forcing built from a sounding.
-# Carries the source profiles; the cache below reproduces exactly the NamedTuple that
-# `ClimaAtmos.external_forcing_cache(Y, ::GCMForcing, …)` returns, and the tendency delegates
-# to ClimaAtmos's (cache-only) GCM/reanalysis tendency.
-# ===========================================================================
-
 abstract type AbstractClimaAtmosCloudBenchForcing end
 
 """
-    CloudBenchForcing{FT,V}
+    ClimaAtmosSwirlLMCloudBenchForcing{FT,V}
 
 In-memory ClimaAtmos external forcing built from a CloudBench sounding. Fields are source profiles on the sounding's
 `z` grid (interpolated onto the model column at cache time): `dTdt_hadv`/`dqtdt_hadv` (horizontal advective tendencies),
 `subsidence` (vertical velocity `w`), and the nudging targets `T`/`q_t`/`u`/`v`. `cos_zenith` and `toa_flux` are this
-case's diurnally averaged GCM values, used by [`CloudBenchInsolation`](@ref). `nudge` toggles the Shen-style
+case's diurnally averaged GCM values, used by [`ClimaAtmosSwirlLMCloudBenchInsolation`](@ref). `nudge` toggles the Shen-style
 relaxation.
 
 Build with [`SwirlLMCloudBench.ClimaAtmosSwirlLMCloudBenchForcing`](@ref).
@@ -152,13 +142,13 @@ struct ClimaAtmosSwirlLMCloudBenchForcing{FT <: AbstractFloat, V <: AbstractVect
 end
 
 """
-    ClimaAtmosSwirlLMCloudBenchForcing(sounding; cos_zenith, toa_flux, nudge=true, FT=Float64) -> CloudBenchForcing
-    ClimaAtmosSwirlLMCloudBenchForcing(sim_or_instance; root=nothing, verbose=nothing, kwargs...) -> CloudBenchForcing
+    ClimaAtmosSwirlLMCloudBenchForcing(sounding; cos_zenith, toa_flux, nudge=true, FT=Float64) -> ClimaAtmosSwirlLMCloudBenchForcing
+    ClimaAtmosSwirlLMCloudBenchForcing(sim_or_instance; root=nothing, verbose=nothing, kwargs...) -> ClimaAtmosSwirlLMCloudBenchForcing
 
 In-memory GCM-driven forcing from a [`Simulation.CloudBenchSounding`](@ref) (or a simulation/instance, whose files are
 ensured local first). See the module docstring for the forcing methodology and `nudge`.
 
-[`CloudBenchInsolation`](@ref) reads `cos_zenith` and `toa_flux`, so a bare sounding — which carries neither — must be
+[`ClimaAtmosSwirlLMCloudBenchInsolation`](@ref) reads `cos_zenith` and `toa_flux`, so a bare sounding — which carries neither — must be
 given both. From a simulation or instance they default to that case's `parameters.json`.
 """
 function SwirlLMCloudBench.ClimaAtmosSwirlLMCloudBenchForcing(
@@ -185,7 +175,7 @@ function SwirlLMCloudBench.ClimaAtmosSwirlLMCloudBenchForcing(
     )
 end
 
-"""Profile fields of a [`CloudBenchForcing`](@ref), in the order they are stored."""
+"""Profile fields of a [`ClimaAtmosSwirlLMCloudBenchForcing`](@ref), in the order they are stored."""
 const ClimaAtmosCloudBenchForcingProfiles =
     (:z, :dTdt_hadv, :dqtdt_hadv, :subsidence, :T, :q_t, :u, :v)
 
@@ -207,7 +197,7 @@ const ClimaAtmosCloudBenchForcingAttributes = Dict(
 """
     write_ClimaAtmosSwirlLMCloudBenchForcing_netcdf!(path, forcing) -> path
 
-Write a [`CloudBenchForcing`](@ref) to NetCDF, such that
+Write a [`ClimaAtmosSwirlLMCloudBenchForcing`](@ref) to NetCDF, such that
 [`SwirlLMCloudBench.read_ClimaAtmosSwirlLMCloudBenchForcing`](@ref) returns an equal object.
 """
 function SwirlLMCloudBench.write_ClimaAtmosSwirlLMCloudBenchForcing_netcdf!(
@@ -236,7 +226,7 @@ function SwirlLMCloudBench.write_ClimaAtmosSwirlLMCloudBenchForcing_netcdf!(
 end
 
 """
-    read_ClimaAtmosSwirlLMCloudBenchForcing(path; FT = Float64) -> CloudBenchForcing
+    read_ClimaAtmosSwirlLMCloudBenchForcing(path; FT = Float64) -> ClimaAtmosSwirlLMCloudBenchForcing
 
 Read a forcing written by [`SwirlLMCloudBench.write_ClimaAtmosSwirlLMCloudBenchForcing_netcdf!`](@ref).
 """
@@ -344,9 +334,6 @@ function ClimaAtmos.external_forcing_cache(Y, forcing::ClimaAtmosSwirlLMCloudBen
     )
 end
 
-# Composed from ClimaAtmos's shared forcing kernels, which are the single implementation of each term. Borrowing another
-# forcing type for dispatch is what broke this before: `ExternalDrivenTVForcing` is parameterised on a ColumnDataset and
-# its tendency destructures `forcing_terms`/`term_caches`, neither of which the cache above has.
 function ClimaAtmos.external_forcing_tendency!(Yₜ, Y, p, t, ::ClimaAtmosSwirlLMCloudBenchForcing)
     (;
         ᶜdTdt_hadv,
@@ -373,12 +360,6 @@ function ClimaAtmos.external_forcing_tendency!(Yₜ, Y, p, t, ::ClimaAtmosSwirlL
     return nothing
 end
 
-# ===========================================================================
-# ClimaAtmosSwirlLMCloudBenchSetup — turnkey single-column setup (ICs + surface + forcing from one sounding).
-# Pass directly: ClimaAtmos.AtmosSimulation{FT}(; setup = ClimaAtmosSwirlLMCloudBenchSetup(sounding), grid, params, …).
-# Mirrors ClimaAtmos.Setups.GCMDriven but in-memory.
-# ===========================================================================
-
 """
     ClimaAtmosSwirlLMCloudBenchSetup
 
@@ -394,7 +375,7 @@ struct ClimaAtmosSwirlLMCloudBenchSetup{P,F<:ClimaAtmosSwirlLMCloudBenchForcing,
 end
 
 """
-    ClimaAtmosSwirlLMCloudBenchSetup(sounding; surface_temperature, z0=1e-4, FT=Float64, kwargs...) -> ClimaAtmosSwirlLMCloudBenchSetup
+    ClimaAtmosSwirlLMCloudBenchSetup(sounding; surface_temperature, z0=1e-3, FT=Float64, kwargs...) -> ClimaAtmosSwirlLMCloudBenchSetup
     ClimaAtmosSwirlLMCloudBenchSetup(sim_or_instance; root=nothing, verbose=nothing, kwargs...) -> ClimaAtmosSwirlLMCloudBenchSetup
 
 Build a [`ClimaAtmosSwirlLMCloudBenchSetup`](@ref) (initial conditions + forcing) from a sounding/simulation. Remaining `kwargs`
@@ -402,16 +383,14 @@ Build a [`ClimaAtmosSwirlLMCloudBenchSetup`](@ref) (initial conditions + forcing
 
 `surface_temperature` is the **sea surface** temperature. Given a simulation or instance it comes from that case's
 `parameters.json` `sst`, along with `zenith` and `insolation`; a bare sounding carries none of the three, so from one
-of those `surface_temperature` must be passed. It is not defaulted to the lowest sounding level: that is the
-temperature of the *air* at the first level, which is a different quantity and is generally colder over ocean.
+of those `surface_temperature` must be passed.
 
-`z0` is the momentum roughness length [m]; the default is open ocean. CloudBench spans land and ice sites too, so a
-site that is not ocean needs its own.
+`z0` is the momentum roughness length [m]; the default is the LES value.
 """
 function SwirlLMCloudBench.ClimaAtmosSwirlLMCloudBenchSetup(
     sounding::S.CloudBenchSounding;
     surface_temperature::Real,
-    z0::Real = 1e-4,
+    z0::Real = 1e-3,
     FT::Type{<:AbstractFloat} = Float64,
     kwargs...,
 )
@@ -427,8 +406,6 @@ function SwirlLMCloudBench.ClimaAtmosSwirlLMCloudBenchSetup(
     return ClimaAtmosSwirlLMCloudBenchSetup(profiles, forcing, FT(surface_temperature), FT(z0))
 end
 
-# The case's own `parameters.json` carries `sst`, `zenith` and `insolation`; they are the surface temperature and the
-# insolation this site was run with, so they are the defaults rather than something the caller has to look up.
 function SwirlLMCloudBench.ClimaAtmosSwirlLMCloudBenchSetup(
     sim::S.CloudBenchSimulation;
     root::Union{Nothing,AbstractString} = nothing,
@@ -465,7 +442,7 @@ ClimaAtmos.Setups.center_initial_condition(setup::ClimaAtmosSwirlLMCloudBenchSet
 ClimaAtmos.Setups.external_forcing(setup::ClimaAtmosSwirlLMCloudBenchSetup, ::Type{FT}) where {FT} = setup.forcing
 
 """
-    CloudBenchInsolation
+    ClimaAtmosSwirlLMCloudBenchInsolation
 
 Insolation from the case's own `cos_zenith` and `toa_flux`, which CloudBench set to the GCM's diurnally averaged TOA
 insolation and insolation-weighted zenith angle for that location and month, and held fixed.

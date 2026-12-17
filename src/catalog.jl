@@ -3,7 +3,6 @@ Static catalog of SwirlLM CloudBench dimensions: ensemble indices, months, and e
 
 These match the public CloudBench description in Swirl-LM
 ([cloud_feedback README](https://github.com/google-research/swirl-lm/blob/main/swirl_lm/example/geo_flows/cloud_feedback/README.md)).
-Callers should treat this module as the single source of truth for valid labels in Julia workflows.
 """
 module Catalog
 

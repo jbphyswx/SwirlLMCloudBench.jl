@@ -1,19 +1,8 @@
 """
-    split_q_c(q_c, T; backend = DefaultThermodynamicsBackend()) -> (q_liq, q_ice)
+    split_q_c(q_c, T; backend = DefaultThermodynamicsBackend()) -> (; q_liq, q_ice)
 
-Given condensed-phase specific humidity `q_c` (kg/kg) from CloudBench `data.zarr` and air temperature `T` (K),
-return `(q_liq, q_ice)` by apportioning `q_c` with [`liquid_fraction`](@ref).
-
-Two methods:
-
-- **Scalars** `split_q_c(q_c::Real, T::Real)` — `q_c` and `T` may have different scalar types (they are promoted);
-  returns a `Tuple` of two scalars.
-- **Arrays** `split_q_c(q_c::AbstractArray, T::AbstractArray)` — same `axes` required; returns `(q_liq, q_ice)` as
-  two arrays. This is the natural form for whole `data.zarr` fields: `q_liq, q_ice = split_q_c(q_c, T)`.
-  (Element-wise broadcasting `split_q_c.(q_c, T)` instead yields an array of tuples.)
-
-The published variable table lists `q_c` as condensed-phase specific humidity; it also lists separate hydrometeors
-such as `q_r` and `q_s` — this function only splits **`q_c`**, not rain or snow.
+Split the cloud condensate `q_c` [kg/kg] of `data.zarr` into liquid and ice at air temperature `T` [K] with
+[`liquid_fraction`](@ref). `q_c` and `T` are two scalars, or two arrays with the same axes.
 """
 @inline function split_q_c(q_c::Real, T::Real; backend = DefaultThermodynamicsBackend())
     FT = float(promote_type(typeof(q_c), typeof(T)))

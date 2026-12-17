@@ -1,23 +1,29 @@
 """
 The configuration the published CloudBench LES were run with.
 
-Values are from Chammas et al. (2026) and the upstream `cloud_feedback` sources; each entry names its source. The
-`GCMSettings` dataclass defaults in `gcm_settings.py` are **not** these — the run values come from the paper and the
-per-case `config.pbtxt`.
+Grid, timestep, sponge, radiation cadence and thermodynamics are from the run configuration stored in each `data.zarr` as
+the attribute `_swirl_lm.pbtxt`. Relaxation, droplet number, asymmetry factor and CO₂ are from Chammas et al. (2026).
 """
 
-"""Domain, grid and timestep of every CloudBench LES (Chammas et al. 2026, "Domain size and resolution")."""
+"""
+Domain, grid and timestep of every CloudBench LES. `nx`, `ny`, `nz` count grid points without halo cells. `lx`, `ly`,
+`lz` are the distances from the first point to the last, so the spacing is `length / (n - 1)`. The horizontal directions
+are periodic: the last point is one spacing from the first, so the period is `nx * dx`, 6048.8 m.
+
+State variables (`T`, `q_t`, `u`, `v`, `w`, …) are at cell centers and the radiative fluxes (`rad_flux_*`) at the bottom
+face of each cell. The first level has `z = 0` in `data.zarr`; the LES surface scheme places it `dz / 2` above the surface.
+"""
 const CLOUDBENCH_LES_GRID = (;
     lx = 6000.0,        # m
     ly = 6000.0,        # m
     lz = 6000.0,        # m
-    nx = 128,
-    ny = 128,
+    nx = 124,
+    ny = 124,
     nz = 480,
-    dx = 48.8,          # m
-    dy = 48.8,          # m
-    dz = 12.5,          # m
-    dt = 0.2,           # s
+    dx = 6000.0 / 123,  # m
+    dy = 6000.0 / 123,  # m
+    dz = 6000.0 / 479,  # m
+    dt = 0.3,           # s
     duration_days = 5,
 )
 
@@ -35,20 +41,20 @@ const CLOUDBENCH_RELAXATION = (;
     tau_wind = 21600.0,   # s
 )
 
-"""Rayleigh sponge on vertical velocity in the top 1 km of the domain (Chammas et al. 2026)."""
-const CLOUDBENCH_SPONGE_DEPTH = 1000.0
+"""Depth [m] of the Rayleigh sponge on vertical velocity at the domain top: 0.15 of the 6 km domain."""
+const CLOUDBENCH_SPONGE_DEPTH = 900.0
 
 """
 Microphysics of the CloudBench LES (Chammas et al. 2026, "Microphysics").
 
 Single-moment warm rain, Kessler-based, coefficients calibrated by EKI against superdroplet simulations. Cloud droplets
-are monodisperse at a fixed number concentration; condensation is instantaneous (thermodynamic equilibrium) rather than
-relaxed; terminal velocity is a linear combination of gamma-type functions rather than a power law.
+are monodisperse at a fixed number concentration, condensation is instantaneous (thermodynamic equilibrium), and terminal
+velocity is a linear combination of gamma-type functions.
 """
 const CLOUDBENCH_MICROPHYSICS = (;
     n_droplets = 1.0e8,   # m^-3
-    t_ice_nucleation = SWIRL_LM_WATER.t_icenuc,
-    t_freeze = SWIRL_LM_WATER.t_freeze,
+    t_ice_nucleation = SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.t_icenuc,
+    t_freeze = SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.t_freeze,
 )
 
 """
@@ -90,9 +96,7 @@ Defines `cloud_fraction` and `cloud_cover` in the published output (upstream Clo
 const CLOUDBENCH_CLOUD_THRESHOLD = 1.0e-6
 
 """
-Chunking of the 3-D variables in `data.zarr` (upstream CloudBench README).
-
-Eight chunks along the vertical. Reads aligned to these avoid fetching a chunk per element.
+Chunking of the 3-D variables in `data.zarr`: one time sample, the whole horizontal plane, and 60 of the 480 levels.
 """
 const CLOUDBENCH_ZARR_CHUNK = (; nx = 124, ny = 124, nz = 60, n_vertical_chunks = 8)
 

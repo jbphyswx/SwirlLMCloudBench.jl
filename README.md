@@ -26,7 +26,7 @@ Use this package to build URLs, download `sounding.csv` / `parameters.json`, ope
 
 `SwirlLMCloudBench` offers **catalog** constants for the published CloudBench ensemble, **path and cache** helpers, and the **`Simulation`** submodule for public-bucket `sounding.csv` and `parameters.json`, lazy **`data.zarr`** via `SwirlLMCloudBench.Simulation.open_zarr`, optional sounding-based **grouped NetCDF** (same variable names as `sounding.csv`), **lazy selection** over `(site_id, month, experiment)`, and a **mutable download cache** under [Scratch.jl](https://github.com/JuliaPackaging/Scratch.jl) (`Config.raw_download_root()` / `SWIRL_LM_CLOUDBENCH_RAW_ROOT`) mirroring `[root]/[SITE_ID]/[MONTH]/[EXPERIMENT]/`.
 
-It also carries the physics the LES ran with: **`SWIRL_LM_CONSTANTS`** and **`SWIRL_LM_WATER`** (the constants and the water-thermodynamics parameters), the `CLOUDBENCH_*` run configuration, **`DefaultThermodynamicsBackend`** implementing Swirl-LM's `water.py`, and **`split_q_c`** for the condensed-phase `q_c` the upstream README describes (with `q_r`, `q_s`, etc.).
+It also carries the physics the LES ran with: **`SWIRL_LM_CONSTANTS`** and **`SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS`** (the constants and the water-thermodynamics parameters), the `CLOUDBENCH_*` run configuration, **`DefaultThermodynamicsBackend`** implementing Swirl-LM's `water.py`, and **`split_q_c`** for the condensed-phase `q_c` the upstream README describes (with `q_r`, `q_s`, etc.).
 
 ---
 
@@ -34,10 +34,10 @@ It also carries the physics the LES ran with: **`SWIRL_LM_CONSTANTS`** and **`SW
 
 | Area | What works today |
 |------|------------------|
-| Core (`Catalog`, `Paths`, `Config`, `Artifacts`) | Case indices, months, experiment names, default roots, artifact resolution. |
+| Core (`Catalog`, `Paths`, `Config`, `CaseDirs`) | Case indices, months, experiment names, default roots, case directories. |
 | **`Simulation`** | `CloudBenchInstance`, `CloudBenchSimulation` (metadata + output backend), URLs, `download_cloudbench_raw!`, Scratch/env-backed **`Config.raw_download_root()`**, **`open_zarr`** (HTTPS), **`open_zarr_local`** (path + instance, or a simulation with **`LocalCloudBenchMirrorOutput`**), sounding NetCDF helpers, statistics netCDF, **`CloudBenchSelection`**. Catalog keys and selection need no network. Mirroring the full Zarr store via `download_cloudbench_raw!(…; zarr=true)` is not supported yet — use **`open_zarr`** for remote lazy access. |
-| **Thermodynamics** (package scope) | `SWIRL_LM_CONSTANTS`, `SWIRL_LM_WATER`, the `CLOUDBENCH_*` run configuration, `DefaultThermodynamicsBackend` (Swirl-LM's `water.py`), `split_q_c`. |
-| **ClimaAtmos extension** | `ClimaAtmosSwirlLMCloudBenchForcing` / `ClimaAtmosSwirlLMCloudBenchSetup` (GCM-driven forcing + initial conditions), `write_ClimaAtmosSwirlLMCloudBenchForcing_netcdf!` / `read_ClimaAtmosSwirlLMCloudBenchForcing`, `ClimaAtmos_SwirlLMCloudBench_toml_overrides` / `ClimaAtmos_SwirlLMCloudBench_params`, `ClimaAtmosSwirlLMCloudBench_callback_kwargs`, `CloudBenchInsolation`, `climaatmos_pkg_version`. |
+| **Thermodynamics** (package scope) | `SWIRL_LM_CONSTANTS`, `SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS`, the `CLOUDBENCH_*` run configuration, `DefaultThermodynamicsBackend` (Swirl-LM's `water.py`), `split_q_c`. |
+| **ClimaAtmos extension** | `ClimaAtmosSwirlLMCloudBenchForcing` / `ClimaAtmosSwirlLMCloudBenchSetup` (GCM-driven forcing + initial conditions), `write_ClimaAtmosSwirlLMCloudBenchForcing_netcdf!` / `read_ClimaAtmosSwirlLMCloudBenchForcing`, `ClimaAtmos_SwirlLMCloudBench_toml_overrides` / `ClimaAtmos_SwirlLMCloudBench_params`, `ClimaAtmos_SwirlLMCloudBench_callback_kwargs`, `climaatmos_pkg_version`. |
 | **Thermodynamics extension** | `ThermodynamicsParameters` as a backend|
 | **OhMyThreads extension** | `cloudbench_tmap`. |
 | **Distributed extension** | `cloudbench_pmap_download_raw!` (parallel raw downloads). |
@@ -144,19 +144,19 @@ If you have a **local** directory `data.zarr` under the same bucket-shaped `root
 
 ### Thermodynamics
 
-The parameters the LES ran with, and the thermodynamics itself
+The parameters the LES ran with, and Swirl-LM's water thermodynamics on them:
 
 ```julia
 using SwirlLMCloudBench: SwirlLMCloudBench
 
 SwirlLMCloudBench.SWIRL_LM_CONSTANTS   # swirl_lm/physics/constants.py, verbatim
-SwirlLMCloudBench.SWIRL_LM_WATER       # the 22-parameter `Water` message the water thermodynamics is configured by
+SwirlLMCloudBench.SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS       # the `water` block of the run configuration stored in every `data.zarr`
 ```
 
 `DefaultThermodynamicsBackend()` implements Swirl-LM's `water.py` on them:
 
 ```julia
-b = CB.DefaultThermodynamicsBackend()
+b = SwirlLMCloudBench.DefaultThermodynamicsBackend()
 SwirlLMCloudBench.saturation_vapor_pressure_liq(b, 288.0)          # Pa
 SwirlLMCloudBench.q_vap_saturation(b, 288.0, 1.2)                  # T [K], ρ [kg/m³] — density-based, as Swirl-LM's is
 SwirlLMCloudBench.liquid_fraction(b, 253.15)                       # the 233 K → 273.15 K ramp
@@ -181,7 +181,7 @@ CloudBench publishes a single `q_c`; this package splits it with the backend's l
 ramp (see `?SwirlLMCloudBench.split_q_c`).
 
 ```julia
-q_liq, q_ice = CB.split_q_c(q_c, T)   # same units as q_c; T in K
+q_liq, q_ice = SwirlLMCloudBench.split_q_c(q_c, T)   # same units as q_c; T in K
 ```
 
 ### Loop over many simulations (no network until you touch each case)
@@ -222,8 +222,8 @@ forcing = SwirlLMCloudBench.ClimaAtmosSwirlLMCloudBenchForcing(sim; nudge = fals
 
 Nudging is **on by default** (mirrors how CloudBench was run). For *exact* comparability also set ClimaAtmos's relaxation
 parameters (`gcmdriven_scalar_relaxation_timescale`, `gcmdriven_momentum_relaxation_timescale`,
-`gcmdriven_relaxation_{minimum,maximum}_height`) to the Swirl-LM CloudBench values (`tau_r_tropo`, `tau_r_wind`,
-`z_i`, `z_r`).
+`gcmdriven_relaxation_{minimum,maximum}_height`) to `CLOUDBENCH_RELAXATION`, as
+`ClimaAtmos_SwirlLMCloudBench_params` does.
 
 **Through a file:**
 
@@ -275,12 +275,9 @@ Environment overrides:
 - `SWIRL_LM_CLOUDBENCH_RAW_ROOT` — parent directory for bucket-shaped raw downloads (default: Scratch space `cloudbench_raw` in the Julia depot)
 - `SWIRL_LM_CLOUDBENCH_LOGGING` — set to `1` / `true` / `yes` before `using` to enable optional download/Zarr/NetCDF info messages by default (or call `cloudbench_logging!(true)` at runtime). Per-call override: pass `verbose=true` / `verbose=false` on functions that support it (`nothing` keeps the global default).
 
-Routine downloads use **Scratch** (mutable, depot-local, grown incrementally). The full ~2 TB `data.zarr` is **streamed**
-over HTTPS, never mirrored — [Pkg artifacts](https://pkgdocs.julialang.org/v1/artifacts/) are immutable, content-addressed
-blobs fetched whole, a poor fit for a multi-terabyte store accessed in arbitrary subsets, which is why the cache is
-rolled-own. The small sounding-CSV set (~50 MB raw / ~20 MB gzipped for all 10,000 cases) *is* a good fit, and ships as a
-lazy artifact for offline catalog queries: `Simulation.bundled_soundings_dir` / `bundled_sounding`, rebuilt with
-`gen/build_sounding_artifact.jl`.
+Routine downloads use **Scratch** (mutable, depot-local, grown incrementally). The `data.zarr` stores (204 TB over
+all cases) are **streamed** over HTTPS. The soundings and parameters of all 10,000 cases ship as a lazy artifact for offline use:
+`Simulation.bundled_soundings_dir` / `bundled_sounding`, rebuilt with `gen/build_sounding_artifact.jl`.
 
 **Precedence:** an explicit `root=` on download/load functions overrides `SWIRL_LM_CLOUDBENCH_RAW_ROOT`, which overrides the Scratch default.
 
@@ -300,14 +297,10 @@ The main module exports only the submodules `Catalog`, `Paths`, `Config`, `CaseD
 
 Tests use a Julia 1.12+ [Pkg workspace](https://julialang.org/blog/2025/10/julia-1-12-highlights/) (`test/Project.toml` is a workspace member). Run from the **package** directory (where the main `Project.toml` lives):
 
-```bash
-cd SwirlLMCloudBench.jl
-julia --project=. -e 'using Pkg; Pkg.test()'
+```julia
+pkg> activate .
+pkg> test
 ```
-
-Use `--project=.` (the package directory). If the active project is `test/`, `Pkg.test()` resolves the wrong environment.
 
 `ClimaAtmos` is not a test dependency; load it in your project to exercise that extension. `OhMyThreads` and `Distributed`
 are loaded only in their extension test blocks.
-
-Optional tests that contact the public bucket: set `CLOUDBENCH_NETWORK_TEST=1` when running `Pkg.test()`.

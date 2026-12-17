@@ -8,9 +8,8 @@ Parsed `parameters.json` from a CloudBench simulation directory (see upstream va
 [CloudBench README](https://github.com/google-research/swirl-lm/blob/main/swirl_lm/example/geo_flows/cloud_feedback/README.md)).
 
 Floating-point fields use scalar type `T` (default `Float32`). String fields (`experiment`, `sounding_path`, `config_path`)
-share type `S` (default `InlineStrings.String127`, so the struct is `isbits`). `sounding_path` / `config_path` are the
-upstream absolute paths in Google's **static** CloudBench layout — at most ~94 chars, well within 127. Pass
-`string_type = String` for heap strings only if you parse some other `parameters.json` with longer paths.
+share type `S` (default `InlineStrings.String127`, so the struct is `isbits`); pass `string_type = String` for paths
+longer than 127 bytes.
 
 [`CloudBenchParameters`](@ref)(`d`) and [`read_cloudbench_parameters`](@ref) default to `T = Float32`, `S = InlineStrings.String127`.
 

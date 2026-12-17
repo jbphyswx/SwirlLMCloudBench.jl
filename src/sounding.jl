@@ -285,14 +285,12 @@ function cloudbench_sounding_zt_matrices(sounding::CloudBenchSounding, nt::Int)
     z = sounding.z
     nz = length(z)
     nz < 2 && error("sounding must have at least 2 levels")
-    # replicated (z, time) matrices — local names follow `sounding.csv` / `CLOUDBENCH_SOUNDING_COLUMNS`, not NetCDF short names
     temperature_zt = _profile_replicated(sounding.T, nz, nt)
     q_t_zt = _profile_replicated(sounding.q_t, nz, nt)
     u_zt = _profile_replicated(sounding.u, nz, nt)
     v_zt = _profile_replicated(sounding.v, nz, nt)
     rho_zt = _profile_replicated(sounding.rho, nz, nt)
     w_zt = _profile_replicated(sounding.w, nz, nt)
-    # alias the stored profiles directly (read-only here; the upwind/broadcast ops below work on any AbstractVector)
     # the GCM temperature: `gcm_column.py` maps the `T` column to `gcm_T`, which is what the forcing advects
     Tvec = sounding.T
     qvec = sounding.q_t
@@ -301,12 +299,8 @@ function cloudbench_sounding_zt_matrices(sounding::CloudBenchSounding, nt::Int)
     qadv = sounding.q_t_adv_src
     vadv_T = _column_upwind_w_dphi_dz(wvec, Tvec, z)
     vadv_q = _column_upwind_w_dphi_dz(wvec, qvec, z)
-    # Remove an estimate of the vertical component from the total advective
-    # tendency. The residual will be an estimate of the horizontal advective
-    # tendency. Note that the GCM advective tendency corresponds to the negative
-    # of the GCM advection term, so to remove the vertical contribution the
-    # vertical advection term needs to be added; not subtracted. 
-    # see  https://github.com/google-research/swirl-lm/blob/be199240e752/swirl_lm/example/geo_flows/cloud_feedback/gcm_forcing.py#L122-L126
+    # the GCM tendency is minus the advection term, so adding w ∂φ/∂z leaves the horizontal part:
+    # https://github.com/google-research/swirl-lm/blob/be199240e752/swirl_lm/example/geo_flows/cloud_feedback/gcm_forcing.py#L122-L126
     T_hadv_profile = tadv .+ vadv_T
     q_t_hadv_profile = qadv .+ vadv_q
     temperature_vertical_advection_zt = _profile_replicated(vadv_T, nz, nt)
@@ -372,9 +366,7 @@ function _profile_replicated(profile::AbstractVector{T}, nz, nt) where {T}
     return mat
 end
 
-# Value semantics: the struct holds mutable `Vector`s, so the `===`-based fallbacks compare/hash by identity.
-# Define `==`/`hash` by content so two independently-parsed-but-equal soundings compare equal (and `CloudBenchMetadata`
-# equality, which delegates here, works for loaded simulations).
+# `==` and `hash` compare the profile values
 function Base.:(==)(a::CloudBenchSounding, b::CloudBenchSounding)
     for f in fieldnames(CloudBenchSounding)
         getfield(a, f) == getfield(b, f) || return false

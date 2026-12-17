@@ -6,14 +6,16 @@ using ..Catalog: Catalog
 const GCS_STATISTICS_BASE = "https://storage.googleapis.com/cloudbench-statistics"
 
 """
-The single netCDF of post-processed statistics for every published simulation, with each case's metadata
-(location, GCM column conditions) alongside. 193,294,481 bytes.
+The single netCDF of post-processed statistics for every published simulation. 193,294,481 bytes.
 
 Dimensioned `site = 500`, `month = 4`, `experiment = 5`, `z = 480`. Ten variables are profiles on
 `(z, experiment, month, site)` and the rest are `(experiment, month, site)` tables; every variable is
 contiguous and uncompressed. It carries diagnostics `data.zarr` does not — `cloud_feedback_lw`,
-`cloud_feedback_sw`, `lts`, `eis`, `subsidence_4km`, `cloud_top_height` — and the per-case metadata
+`cloud_feedback_sw`, `lts`, `eis`, `subsidence_4km`, `cloud_top_height` — and the site metadata
 `lat`, `lon`, `sst`, `p_sfc`, `zenith`, `insolation`, `theta_li_sfc`, `q_t_sfc`.
+
+`sst`, `p_sfc`, `theta_li_sfc` and `q_t_sfc` have the same value for all five experiments, so a `p4k` case shows the
+unperturbed sea surface temperature. The values each case ran with are in its [`CloudBenchParameters`](@ref).
 """
 const CLOUDBENCH_STATISTICS_FILENAME = "cloudbench_statistics.nc"
 
@@ -26,8 +28,7 @@ cloudbench_statistics_url() = join([GCS_STATISTICS_BASE, CLOUDBENCH_STATISTICS_F
 """
     cloudbench_statistics_path(root=nothing) -> String
 
-Where the statistics file lives locally. `root` defaults to [`Config.raw_download_root`](@ref); the file sits at its
-top level rather than under a case directory, because it spans every case.
+Local path of the statistics file, directly under `root` (default [`Config.raw_download_root`](@ref)).
 """
 function cloudbench_statistics_path(root::Union{Nothing,AbstractString} = nothing)
     r = root === nothing ? _Pkg.Config.raw_download_root() : String(normpath(expanduser(String(root))))
@@ -78,11 +79,8 @@ end
 Open the statistics netCDF **over HTTPS without downloading it**, via netcdf-c's byte-range reader
 (`#mode=bytes`). The `f` form closes the dataset afterwards.
 
-Reads fetch only the bytes they need, and the file's layout makes that cheap for the access this is
-for: it is contiguous and uncompressed with `z` fastest-varying.
-
-Use [`cloudbench_statistics_profile`](@ref) / [`cloudbench_statistics_scalar`](@ref) to read a case,
-which index the fast axis by construction.
+Reads fetch only the bytes they need. Use [`cloudbench_statistics_profile`](@ref) /
+[`cloudbench_statistics_scalar`](@ref) to read a case.
 """
 function open_cloudbench_statistics_remote(; verbose::Union{Nothing,Bool} = nothing)
     url = cloudbench_statistics_url() * "#mode=bytes"
@@ -110,7 +108,6 @@ depot on first call.
 The same file [`ensure_cloudbench_statistics_local!`](@ref) fetches
 """
 function cloudbench_statistics_artifact_path()
-    toml = joinpath(_Pkg.Paths.package_root(), "Artifacts.toml")
     p = joinpath(Artifacts.@artifact_str(CLOUDBENCH_STATISTICS_ARTIFACT), CLOUDBENCH_STATISTICS_FILENAME)
     isfile(p) || error("the $(CLOUDBENCH_STATISTICS_ARTIFACT) artifact does not contain $(CLOUDBENCH_STATISTICS_FILENAME)")
     return p

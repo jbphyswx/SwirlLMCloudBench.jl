@@ -1,18 +1,4 @@
-# ============================================================================================ #
-# Thermodynamics
-#
-# Swirl-LM's water thermodynamics, as the CloudBench LES ran it. The functions work directly on
-# scalar fields — there is no thermodynamic state object — and the physics comes from a
-# *backend* selected by dispatch on the first argument:
-#
-#   * `DefaultThermodynamicsBackend` (defined here) — Swirl-LM's own equations and constants,
-#     with no external thermodynamics dependency.
-#   * a backend added by a package extension, which dispatches these functions on its own
-#     parameter set.
-#
-# Every constant is read from `SWIRL_LM_WATER` / `SWIRL_LM_CONSTANTS`, and every formula is
-# cited to the line of `swirl_lm/physics/thermodynamics/water.py` it comes from.
-# ============================================================================================ #
+# Swirl-LM's water thermodynamics on scalar fields. The first argument selects the backend that supplies the physics.
 
 """
     AbstractThermodynamicsBackend
@@ -26,13 +12,13 @@ Base.broadcastable(backend::AbstractThermodynamicsBackend) = tuple(backend)
 """
     DefaultThermodynamicsBackend()
 
-Swirl-LM's water thermodynamics on [`SWIRL_LM_WATER`](@ref): Rankine–Kirchhoff saturation vapor
+Swirl-LM's water thermodynamics on [`SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS`](@ref): Rankine–Kirchhoff saturation vapor
 pressure anchored at the triple point, a density-based saturation specific humidity, a linear
-liquid-fraction ramp, and the secant saturation adjustment of
+liquid-fraction ramp, and the saturation adjustment of
 [`water.py`](https://github.com/google-research/swirl-lm/blob/main/swirl_lm/physics/thermodynamics/water.py).
 
-Swirl-LM's `use_fast_thermodynamics` solver — a coupled 2×2 Newton iteration on `(ρ, T)` — is
-unset by default and is not implemented here.
+The LES solved the ideal gas law and `θ_li(ρ, T) = θ_li` together with a 2×2 Newton iteration on `(ρ, T)`;
+[`saturation_adjust_pθq`](@ref) solves the same two equations by iterating on `ρ`.
 """
 struct DefaultThermodynamicsBackend <: AbstractThermodynamicsBackend end
 
@@ -65,7 +51,7 @@ function molmass_ratio end
 function p_ref_theta end
 """Reference temperature the latent heats are anchored at [K]."""
 function T_0 end
-"""Lowest temperature the saturation adjustment will return [K]."""
+"""Lower bound on the first guess of the saturation adjustment [K]."""
 function T_min end
 """Freezing temperature [K]."""
 function T_freeze end
@@ -147,45 +133,40 @@ struct Liquid <: AbstractPhase end
 """Ice; saturation is taken over a plane ice surface."""
 struct Ice <: AbstractPhase end
 
-# ============================================================================================ #
-# Default backend constants, read from the parameter tables so a correction there cannot leave a
-# stale copy here.
-# ============================================================================================ #
+# --- Default backend constants ------------------------------------------------------------------ #
 
 @inline R_d(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CONSTANTS.R_D)
-@inline R_v(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.r_v)
+@inline R_v(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.r_v)
 @inline grav(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CONSTANTS.G)
-@inline cp_d(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.cp_d)
-@inline cv_d(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.cv_d)
-@inline cp_v(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.cp_v)
-@inline cv_v(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.cv_v)
-@inline cp_l(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.cp_l)
-@inline cv_l(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.cv_l)
-@inline cp_i(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.cp_i)
-@inline cv_i(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.cv_i)
-@inline p_ref_theta(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.p00)
-@inline T_0(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.t_0)
-@inline T_min(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.t_min)
-@inline T_freeze(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.t_freeze)
-@inline T_triple(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.t_triple)
-@inline T_icenuc(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.t_icenuc)
-@inline p_triple(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.p_triple)
-@inline L_v0(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.lh_v0)
-@inline L_s0(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.lh_s0)
-@inline e_int_v0(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.e_int_v0)
-@inline e_int_i0(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_WATER.e_int_i0)
+@inline cp_d(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.cp_d)
+@inline cv_d(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.cv_d)
+@inline cp_v(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.cp_v)
+@inline cv_v(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.cv_v)
+@inline cp_l(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.cp_l)
+@inline cv_l(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.cv_l)
+@inline cp_i(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.cp_i)
+@inline cv_i(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.cv_i)
+@inline p_ref_theta(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.p00)
+@inline T_0(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.t_0)
+@inline T_min(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.t_min)
+@inline T_freeze(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.t_freeze)
+@inline T_triple(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.t_triple)
+@inline T_icenuc(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.t_icenuc)
+@inline p_triple(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.p_triple)
+@inline L_v0(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.lh_v0)
+@inline L_s0(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.lh_s0)
+@inline e_int_v0(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.e_int_v0)
+@inline e_int_i0(::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.e_int_i0)
 
 """
     molmass_ratio(backend, FT)
 
-`ε = M_v/M_d = R_d/R_v ≈ 0.62`. Computed from the gas constants so it cannot disagree with them.
-Swirl-LM's `r_mix` is written with the reciprocal `R_v/R_d ≈ 1.61`; [`gas_constant_air`](@ref)
-uses the equivalent form that needs neither.
+`ε = M_v/M_d = R_d/R_v ≈ 0.62`.
 """
 @inline molmass_ratio(b::DefaultThermodynamicsBackend, ::Type{FT} = Float64) where {FT} =
     R_d(b, FT) / R_v(b, FT)
 
-# --- Latent heats (`water.py:152-193`) --------------------------------------------------------- #
+# --- Latent heats ---
 
 @inline latent_heat_generic(b::DefaultThermodynamicsBackend, T::FT, LH_0::FT, Δcp::FT) where {FT} =
     LH_0 + Δcp * (T - T_0(b, FT))
@@ -199,7 +180,7 @@ uses the equivalent form that needs neither.
 @inline latent_heat_fusion(b::DefaultThermodynamicsBackend, T::FT) where {FT} =
     latent_heat_generic(b, T, L_s0(b, FT) - L_v0(b, FT), cp_l(b, FT) - cp_i(b, FT))
 
-# --- Saturation vapor pressure (`water.py:717-814`) -------------------------------------------- #
+# --- Saturation vapor pressure ---
 
 """
     saturation_vapor_pressure(backend, T, LH_0, Δcp)
@@ -230,7 +211,7 @@ end
 
 Saturation vapor pressure over a liquid/ice mixture. The liquid fraction weights the reference
 latent heat and the heat-capacity difference, which are then put through the single-phase
-expression — a blend of the coefficients, not of two pressures.
+expression.
 """
 @inline function saturation_vapor_pressure(
     b::DefaultThermodynamicsBackend, T::FT; λ::FT = liquid_fraction(b, T),
@@ -240,13 +221,14 @@ expression — a blend of the coefficients, not of two pressures.
     return saturation_vapor_pressure(b, T, LH_0, Δcp)
 end
 
-# --- Saturation specific humidity (`water.py:816-895`) ----------------------------------------- #
+# --- Saturation specific humidity ---
 
 """
     q_vap_saturation(backend, T, ρ; λ)
     q_vap_saturation(backend, T, ρ, phase)
 
-`q_v^* = p_sat / (ρ R_v T)`, the density form Swirl-LM's saturation adjustment uses.
+`q_v^* = p_sat / (ρ R_v T)`, the density form Swirl-LM's saturation adjustment uses. The `q_c` stored in `data.zarr`
+is `max(0, q_t - q_v^*)` at the stored `T` and `rho`.
 """
 @inline q_vap_saturation(
     b::DefaultThermodynamicsBackend, T::FT, ρ::FT; λ::FT = liquid_fraction(b, T),
@@ -259,9 +241,7 @@ end
 """
     q_vap_saturation_from_pressure(backend, T, p, q_tot; λ)
 
-`(R_d/R_v)(1 − q_tot) p_sat / (p − p_sat)`, Swirl-LM's pressure form. It is not the reciprocal
-of the density form: it carries the `(1 − q_tot)` factor and omits the `(1 − ε) p_sat` term that
-the usual meteorological expression keeps.
+`(R_d/R_v)(1 − q_tot) p_sat / (p − p_sat)`, Swirl-LM's pressure form.
 """
 @inline function q_vap_saturation_from_pressure(
     b::DefaultThermodynamicsBackend, T::FT, p::FT, q_tot::FT; λ::FT = liquid_fraction(b, T),
@@ -274,7 +254,7 @@ end
     b::DefaultThermodynamicsBackend, T::FT, ρ::FT, q_tot::FT; λ::FT = liquid_fraction(b, T),
 ) where {FT} = max(zero(FT), q_tot - q_vap_saturation(b, T, ρ; λ))
 
-# --- Phase partition (`water.py:897-969`) ------------------------------------------------------ #
+# --- Phase partition ---
 
 """
     liquid_fraction(backend, T)
@@ -307,14 +287,13 @@ Total water above saturation, partitioned by [`liquid_fraction`](@ref) at `T`.
     return (; q_liq = λ * q_c, q_ice = (one(FT) - λ) * q_c)
 end
 
-# --- Mixture properties (`water.py:256-354`) --------------------------------------------------- #
+# --- Mixture properties ---
 
 """
     cp_m(backend, q_tot, q_liq, q_ice)
 
 `(1 − q_tot) cp_d + (q_tot − q_liq − q_ice) cp_v`. Swirl-LM's isobaric heat capacity of moist
-air carries no `cp_l q_liq + cp_i q_ice` term, so it sees the condensate only through its
-total: splitting a fixed `q_liq + q_ice` differently between the phases leaves it unchanged.
+air carries no `cp_l q_liq + cp_i q_ice` term.
 """
 @inline cp_m(
     b::DefaultThermodynamicsBackend, q_tot::FT, q_liq::FT = zero(FT), q_ice::FT = zero(FT),
@@ -344,13 +323,12 @@ total: splitting a fixed `q_liq + q_ice` differently between the phases leaves i
     b::DefaultThermodynamicsBackend, T::FT, p::FT, q_tot::FT, q_liq::FT = zero(FT), q_ice::FT = zero(FT),
 ) where {FT} = p / (gas_constant_air(b, q_tot, q_liq, q_ice) * T)
 
-# --- Potential temperatures (`water.py:1441-1634`) --------------------------------------------- #
+# --- Potential temperatures ---
 
 """
     exner(backend, p, q_tot, q_liq, q_ice)
 
-`(p/p00)^(R_m/cp_m)`. `p` is the hydrostatic **reference** pressure, which is what Swirl-LM
-passes here — not the local hydrodynamic pressure.
+`(p/p00)^(R_m/cp_m)`, where `p` is the hydrostatic reference pressure (`p_ref` in `data.zarr`).
 """
 @inline exner(
     b::DefaultThermodynamicsBackend, p::FT, q_tot::FT = zero(FT), q_liq::FT = zero(FT), q_ice::FT = zero(FT),
@@ -369,8 +347,7 @@ passes here — not the local hydrodynamic pressure.
 """
     liquid_ice_pottemp(backend, T, p, q_tot, q_liq, q_ice)
 
-`θ_li = (T − (L_v0 q_liq + L_s0 q_ice)/cp_m) / Π`, with the latent heats held at their reference
-values rather than evaluated at `T`.
+`θ_li = (T − (L_v0 q_liq + L_s0 q_ice)/cp_m) / Π`, with the latent heats at their reference values.
 """
 @inline liquid_ice_pottemp(
     b::DefaultThermodynamicsBackend, T::FT, p::FT, q_tot::FT = zero(FT), q_liq::FT = zero(FT), q_ice::FT = zero(FT),
@@ -384,7 +361,7 @@ values rather than evaluated at `T`.
     θ_li * exner(b, p, q_tot, q_liq, q_ice) +
     (L_v0(b, FT) * q_liq + L_s0(b, FT) * q_ice) / cp_m(b, q_tot, q_liq, q_ice)
 
-# --- Internal energy (`water.py:675-715`, `:995-1032`) ----------------------------------------- #
+# --- Internal energy ---
 
 @inline internal_energy(
     b::DefaultThermodynamicsBackend, T::FT, q_tot::FT, q_liq::FT = zero(FT), q_ice::FT = zero(FT),
@@ -408,7 +385,7 @@ values rather than evaluated at `T`.
     b::DefaultThermodynamicsBackend, q_tot::FT, q_c::FT = zero(FT),
 ) where {FT} = R_v(b, FT) / R_d(b, FT) * (q_tot - q_c) / (one(FT) - q_tot)
 
-# --- Saturation adjustment (`water.py:1220-1361`, `numerics/root_finder.py:254-353`) ----------- #
+# --- Saturation adjustment ---
 
 """
     _newton_secant(f, x0, maxiter, tol)
@@ -418,14 +395,14 @@ derivative is a central difference over `eps*|x|`, stopping once **either** `|f|
 `|Δx| ≤ tol (1 + |x|)`.
 """
 function _newton_secant(f::F, x0::FT, maxiter::Int, tol::FT) where {F, FT}
-    # the perturbation of root_finder.py:290-291: the power of two nearest 10x the decimal resolution
+    # the perturbation of `root_finder.py`: the power of two nearest 10x the decimal resolution
     ϵ = exp2(ceil(log2(10 * FT(10)^(-floor(Int, log10(FT(2)^Base.significand_bits(FT)))))))
     x = x0
     fx = f(x)
     for _ in 1:maxiter
         abs(fx) <= tol && break
         dx = ϵ * abs(x)
-        dx = iszero(dx) ? FT(1.0e-4) : dx          # root_finder.py:37 `_EPS`
+        dx = iszero(dx) ? FT(1.0e-4) : dx          # `_EPS` of `root_finder.py`
         df = (f(x + dx / 2) - f(x - dx / 2)) / dx
         iszero(df) && break
         x_new = x - fx / df
@@ -448,13 +425,12 @@ Three branches, as Swirl-LM has them: the unsaturated temperature is returned di
 temperature is returned when `θ_li` is within `1e-6` of its value at freezing; otherwise the
 secant iteration solves `θ_li(T) = θ_li`.
 
-`maxiter` and `tol` default to Swirl-LM's own solver settings, which are loose (`1e-2`) because
-they were chosen for throughput on TPU. Pass a smaller `tol` for a tighter root.
+`maxiter` and `tol` default to the run's solver settings.
 """
 function saturation_adjust_ρθq(
     b::DefaultThermodynamicsBackend, ρ::FT, p::FT, θ_li::FT, q_tot::FT;
-    maxiter::Int = SWIRL_LM_WATER.max_temperature_iterations,
-    tol::FT = FT(SWIRL_LM_WATER.temperature_tolerance),
+    maxiter::Int = SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.max_temperature_iterations,
+    tol::FT = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.temperature_tolerance),
 ) where {FT}
     θ_of(T) = liquid_ice_pottemp(b, T, p, q_tot, equilibrium_condensate(b, T, ρ, q_tot)...)
 
@@ -478,17 +454,13 @@ end
     saturation_adjust_pθq(backend, p, θ_li, q_tot; maxiter, tol, density_iterations) -> (; T, ρ, q_liq, q_ice)
 
 Equilibrium state from the reference pressure, closing the density that
-[`saturation_adjust_ρθq`](@ref) needs: `ρ ← p / (R_m T)` is iterated against the adjustment,
-which is Swirl-LM's `saturation_density`.
-
-Swirl-LM takes a single such iteration per timestep, warm-started from the previous step's
-density. A standalone query has no previous step, so this iterates to convergence in `ρ` from
-the unsaturated estimate instead; `density_iterations` bounds the loop.
+[`saturation_adjust_ρθq`](@ref) needs: `ρ ← p / (R_m T)` is iterated to convergence from the
+unsaturated estimate, at most `density_iterations` times.
 """
 function saturation_adjust_pθq(
     b::DefaultThermodynamicsBackend, p::FT, θ_li::FT, q_tot::FT;
-    maxiter::Int = SWIRL_LM_WATER.max_temperature_iterations,
-    tol::FT = FT(SWIRL_LM_WATER.temperature_tolerance),
+    maxiter::Int = SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.max_temperature_iterations,
+    tol::FT = FT(SWIRL_LM_CLOUDBENCH_WATER_PARAMETERS.temperature_tolerance),
     density_iterations::Int = 20,
 ) where {FT}
     T = temperature_from_liquid_ice_pottemp(b, θ_li, p, q_tot)

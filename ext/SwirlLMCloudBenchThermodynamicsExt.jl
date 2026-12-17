@@ -41,7 +41,7 @@ using Thermodynamics: Thermodynamics as TD
 @inline SwirlLMCloudBench.e_int_v0(p::TD.Parameters.ThermodynamicsParameters{FT}, ::Type{FT2} = FT) where {FT, FT2} = FT2(TD.Parameters.e_int_v0(p))
 @inline SwirlLMCloudBench.e_int_i0(p::TD.Parameters.ThermodynamicsParameters{FT}, ::Type{FT2} = FT) where {FT, FT2} = FT2(TD.Parameters.e_int_i0(p))
 
-# Thermodynamics' own `molmass_ratio` is the reciprocal M_d/M_v ≈ 1.61; ε = R_d/R_v keeps the backend contract.
+# M_v/M_d, the reciprocal of Thermodynamics' `molmass_ratio`
 @inline SwirlLMCloudBench.molmass_ratio(p::TD.Parameters.ThermodynamicsParameters{FT}, ::Type{FT2} = FT) where {FT, FT2} = FT2(TD.Parameters.R_d(p) / TD.Parameters.R_v(p))
 
 # --- latent heats ---
@@ -70,8 +70,7 @@ using Thermodynamics: Thermodynamics as TD
 @inline SwirlLMCloudBench.q_vap_saturation(p::TD.Parameters.ThermodynamicsParameters, T, ρ, ::SwirlLMCloudBench.Liquid) = TD.q_vap_saturation(p, T, ρ, TD.Liquid())
 @inline SwirlLMCloudBench.q_vap_saturation(p::TD.Parameters.ThermodynamicsParameters, T, ρ, ::SwirlLMCloudBench.Ice) = TD.q_vap_saturation(p, T, ρ, TD.Ice())
 
-# Swirl-LM's pressure form, which is not Thermodynamics' `q_vap_saturation_from_pressure`: it carries the
-# (1 - q_tot) factor and omits the (1 - ε) p_sat term in the denominator.
+# Swirl-LM's pressure form: (1 - q_tot) in the numerator, p - p_sat in the denominator.
 @inline function SwirlLMCloudBench.q_vap_saturation_from_pressure(p::TD.Parameters.ThermodynamicsParameters, T, pres, q_tot; λ = SwirlLMCloudBench.liquid_fraction(p, T))
     p_v_sat = TD.saturation_vapor_pressure_mixture(p, T, λ)
     return SwirlLMCloudBench.molmass_ratio(p) * (1 - q_tot) * p_v_sat / (pres - p_v_sat)
@@ -110,9 +109,7 @@ end
     TD.humidity_weighted_latent_heat(p, q_liq, q_ice) / TD.cp_m(p, q_tot, q_liq, q_ice)
 
 # --- internal energy ---
-# Thermodynamics' own convention, so an `e_int` taken from a ClimaAtmos state round-trips here. It is anchored
-# (1 - q_tot) R_d T_0 below Swirl-LM's, ~77 kJ/kg, so the two backends' `internal_energy` values are not
-# comparable to each other; each inverts its own `air_temperature`, which is what callers rely on.
+# Thermodynamics' convention, (1 - q_tot) R_d T_0 below Swirl-LM's.
 @inline SwirlLMCloudBench.internal_energy(p::TD.Parameters.ThermodynamicsParameters, T, q_tot, q_liq = zero(q_tot), q_ice = zero(q_tot)) =
     TD.internal_energy(p, T, q_tot, q_liq, q_ice)
 

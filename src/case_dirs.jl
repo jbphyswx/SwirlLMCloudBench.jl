@@ -5,8 +5,7 @@ Canonical local filesystem paths for CloudBench cases, combining [`Catalog`](@re
 
 Paths use the **same bucket-shaped layout as downloads** — `[root]/[site_id]/[month]/[experiment-segment]/` — so a
 [`Config.data_root`](@ref)-rooted mirror lines up with what `Simulation.download_cloudbench_raw!` writes under
-[`Config.raw_download_root`](@ref). (This module does **not** use `Pkg.Artifacts`; CloudBench data is mirrored via a
-mutable Scratch-backed cache — see the README for why.)
+[`Config.raw_download_root`](@ref).
 """
 module CaseDirs
 

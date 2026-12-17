@@ -6,10 +6,7 @@ using LazyArtifacts: LazyArtifacts   # loaded for its side effect: enables lazy 
 
 Path to the bundled-soundings `Pkg` artifact directory: every CloudBench `sounding.csv` + `parameters.json` laid out as
 the public bucket `[dir]/[site_id]/[month]/[experiment]/`. The ~10 MB artifact is downloaded **once** into the Julia
-depot on first call (lazy) and then served locally — so iterating the catalog needs no per-case GCS requests.
-
-The live HTTPS path still works for ad-hoc use ([`ensure_cloudbench_sounding_local!`](@ref) /
-[`download_cloudbench_raw!`](@ref)); this is the offline/bulk alternative.
+depot on first call (lazy) and then served locally.
 """
 bundled_soundings_dir() = @artifact_str("cloudbench_soundings")
 

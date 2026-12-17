@@ -110,7 +110,7 @@ To load parsed files **and** record a local mirror root for [`open_zarr_local`](
 
 # Property forwarding
 
-For ergonomics, `site_id`, `month`, and `experiment` forward to `metadata.instance` (so `sim.site_id` works like the old API).
+For ergonomics, `site_id`, `month`, and `experiment` forward to `metadata.instance` (`sim.site_id`).
 Parsed files and slots live on `metadata`: `sim.metadata.parameters`, `sim.metadata.sounding`. Use [`cloudbench_instance`](@ref) for the explicit catalog key.
 """
 struct CloudBenchSimulation{M<:AbstractCloudBenchMetadata,O<:AbstractCloudBenchSimulation}
@@ -196,10 +196,7 @@ end
 Base.:(==)(a::CloudBenchInstance, b::CloudBenchInstance) =
     a.site_id == b.site_id && a.month == b.month && a.experiment == b.experiment
 
-# --- hash, consistent with the custom `==` above (so these are valid Dict/Set keys) ---
-# Defaults are insufficient for the metadata/simulation chain because they contain a `CloudBenchSounding`
-# (a struct of mutable `Vector`s), whose default object hash is identity-based; we hash by content via the
-# `hash(::CloudBenchSounding, …)` method in sounding.jl. `nothing` slots and `String`/isbits fields hash fine.
+# --- Hashing ---
 
 Base.hash(x::CloudBenchInstance, h::UInt) =
     hash(x.experiment, hash(x.month, hash(x.site_id, hash(:CloudBenchInstance, h))))
@@ -213,7 +210,7 @@ Base.hash(o::LocalCloudBenchMirrorOutput, h::UInt) = hash(o.root, hash(:LocalClo
 Base.hash(s::CloudBenchSimulation, h::UInt) =
     hash(getfield(s, :output), hash(getfield(s, :metadata), hash(:CloudBenchSimulation, h)))
 
-# --- Compact display (avoid dumping large nested structs in the REPL) ---
+# --- Display ---
 
 function Base.show(io::IO, x::CloudBenchInstance)
     print(io, "CloudBenchInstance(", x.site_id, ", ", x.month, ", ")
